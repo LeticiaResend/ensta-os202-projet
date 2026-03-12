@@ -1,6 +1,8 @@
 #include <vector>
 #include <iostream>
 #include <random>
+#include <chrono>
+#include <iomanip>
 #include "fractal_land.hpp"
 #include "ant.hpp"
 #include "pheronome.hpp"
@@ -66,16 +68,28 @@ int main(int nargs, char* argv[])
     SDL_Event event;
     bool cont_loop = true;
     bool not_food_in_nest = true;
+
     std::size_t it = 0;
-    while (cont_loop) {
+    const std::size_t max_it = 10000;
+    double total_compute_time = 0;
+
+    while (cont_loop && it < max_it) {
         ++it;
+
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT)
                 cont_loop = false;
         }
+
+        auto start = std::chrono::high_resolution_clock::now();
         advance_time( land, phen, pos_nest, pos_food, ants, food_quantity );
+        auto end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double> diff = end - start;
+        total_compute_time += diff.count();
+
         renderer.display( win, food_quantity );
         win.blit();
+
         if ( not_food_in_nest && food_quantity > 0 ) {
             std::cout << "La première nourriture est arrivée au nid a l'iteration " << it << std::endl;
             not_food_in_nest = false;
@@ -83,5 +97,14 @@ int main(int nargs, char* argv[])
         //SDL_Delay(10);
     }
     SDL_Quit();
+    // Rapport de Performance 
+    double avg_time_per_step = (total_compute_time / it) * 1000;
+    std::cout << "\n--- RAPPORT DE PERFORMANCE ---" << std::endl;
+    std::cout << "Itérations totales :     " << it << std::endl;
+    std::cout << "Nourriture récoltée :    " << food_quantity << std::endl;
+    std::cout << "Temps de calcul total :  " << std::fixed << std::setprecision(4) << total_compute_time << " s" << std::endl;
+    std::cout << "Temps moyen par pas :    " << std::fixed << std::setprecision(3) << avg_time_per_step << " ms" << std::endl;
+    std::cout << "------------------------------------\n" << std::endl;
+
     return 0;
 }
