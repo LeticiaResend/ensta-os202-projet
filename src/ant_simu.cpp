@@ -12,10 +12,12 @@
 
 void advance_time( const fractal_land& land, pheronome& phen, 
                    const position_t& pos_nest, const position_t& pos_food,
-                   std::vector<ant>& ants, std::size_t& cpteur )
+                   std::vector<int>& x, std::vector<int>& y, 
+                   std::vector<int>& states, std::vector<std::size_t>& seeds, std::size_t& food_quantity )
 {
-    for ( size_t i = 0; i < ants.size(); ++i )
-        ants[i].advance(phen, land, pos_food, pos_nest, cpteur);
+    #pragma omp parallel for reduction(+:food_quantity)
+    for ( size_t i = 0; i < x.size(); ++i )
+        ant::advance(i, phen, land, pos_food, pos_nest, x, y, states, seeds, food_quantity);
     phen.do_evaporation();
     phen.update();
 }
@@ -52,24 +54,29 @@ int main(int nargs, char* argv[])
         }
     // Définition du coefficient d'exploration de toutes les fourmis.
     ant::set_exploration_coef(eps);
-    // On va créer des fourmis un peu partout sur la carte :
-    std::vector<ant> ants;
-    ants.reserve(nb_ants);
+    // Substitui o vetor std::vector<ant> por varios ( vetorização )
+    std::vector<int> ants_x(nb_ants);
+    std::vector<int> ants_y(nb_ants);
+    std::vector<int> ants_states(nb_ants); // 0 = unloaded, 1 = loaded
+    std::vector<std::size_t> ants_seeds(nb_ants);
+
     auto gen_ant_pos = [&land, &seed] () { return rand_int32(0, land.dimensions()-1, seed); };
-    for ( size_t i = 0; i < nb_ants; ++i )
-        ants.emplace_back(position_t{gen_ant_pos(),gen_ant_pos()}, seed);
+    for ( size_t i = 0; i < nb_ants; ++i ){
+        ants_x[i] = gen_ant_pos();
+        ants_y[i] = gen_ant_pos();
+        ants_seeds[i] = seed;
+    }
     // On crée toutes les fourmis dans la fourmilière.
     pheronome phen(land.dimensions(), pos_food, pos_nest, alpha, beta);
 
     Window win("Ant Simulation", 2*land.dimensions()+10, land.dimensions()+266);
-    Renderer renderer( land, phen, pos_nest, pos_food, ants );
-    // Compteur de la quantité de nourriture apportée au nid par les fourmis
-    size_t food_quantity = 0;
+    Renderer renderer(land, phen, pos_nest, pos_food, ants_x, ants_y, ants_states);   
     SDL_Event event;
     bool cont_loop = true;
     bool not_food_in_nest = true;
 
     std::size_t it = 0;
+    std::size_t food_quantity = 0;
     const std::size_t max_it = 10000;
     double total_compute_time = 0;
 
@@ -82,11 +89,11 @@ int main(int nargs, char* argv[])
         }
 
         auto start = std::chrono::high_resolution_clock::now();
-        advance_time( land, phen, pos_nest, pos_food, ants, food_quantity );
+        advance_time(land, phen, pos_nest, pos_food, ants_x, ants_y, ants_states, ants_seeds, food_quantity);        
         auto end = std::chrono::high_resolution_clock::now();
         std::chrono::duration<double> diff = end - start;
         total_compute_time += diff.count();
-
+        
         renderer.display( win, food_quantity );
         win.blit();
 
